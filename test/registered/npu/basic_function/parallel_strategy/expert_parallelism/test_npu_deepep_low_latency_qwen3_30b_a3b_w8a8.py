@@ -26,6 +26,13 @@ class TestDeepepLowlatencyQwen3(CustomTestCase):
 
     @classmethod
     def setUpClass(cls):
+        from sglang.srt.hardware_backend.npu.utils import is_npu_arch35
+
+        if is_npu_arch35():
+            raise unittest.SkipTest(
+                "A5 (arch35) DeepEP low-latency dispatch uses an fp8 wire format, which is "
+                "incompatible with W8A8-INT8 expert weights; this case is A3-only."
+            )
         cls.model = QWEN3_30B_A3B_W8A8_WEIGHTS_PATH
         cls.base_url = DEFAULT_URL_FOR_TEST
         cls.process = popen_launch_server(
