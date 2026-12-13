@@ -32,6 +32,11 @@ register_npu_ci(
 
 WORLD_SIZE = os.environ.get("SGLANG_TEST_WORLD_SIZE", "8")
 
+# 'random' dataset samples tokens from ShareGPT, which would be downloaded from
+# the HF hub. Use the local copy placed by run_npu_testcase.sh instead, so the
+# benchmark works without HF hub access.
+SHAREGPT_DATASET_PATH = "/tmp/ShareGPT_V3_unfiltered_cleaned_split.json"
+
 
 # ============================ E2E Tests ============================
 
@@ -149,6 +154,7 @@ def _run_throughput_test(
         args = get_benchmark_args(
             base_url=base_url,
             dataset_name="random",
+            dataset_path=SHAREGPT_DATASET_PATH,
             tokenizer=model,
             **other_benchmark_args,
         )
