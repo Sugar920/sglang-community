@@ -4,7 +4,7 @@ from types import SimpleNamespace
 
 from sglang.srt.utils import kill_process_tree
 from sglang.test.ascend.npu_eval_accuracy_kit import _is_pr_pipeline, run_npu_pr_smoke
-from sglang.test.ascend.test_ascend_utils import QWEN3_30B_A3B_W8A8_WEIGHTS_PATH
+from sglang.test.ascend.test_ascend_utils import QWEN3_30B_A3B_WEIGHTS_PATH
 from sglang.test.ci.ci_register import register_npu_ci
 from sglang.test.run_eval import run_eval
 from sglang.test.test_utils import (
@@ -27,7 +27,7 @@ class TestEplbMinRebalancingUtilizationThresholdBase(CustomTestCase):
     [Test Target] --eplb-min-rebalancing-utilization-threshold, --eplb-rebalance-layers-per-chunk
     """
 
-    model = QWEN3_30B_A3B_W8A8_WEIGHTS_PATH
+    model = QWEN3_30B_A3B_WEIGHTS_PATH
     accuracy = 0.86
     common_args = [
         "--attention-backend",
@@ -39,8 +39,6 @@ class TestEplbMinRebalancingUtilizationThresholdBase(CustomTestCase):
         "1024",
         "--tp-size",
         "8",
-        "--quantization",
-        "modelslim",
         "--moe-a2a-backend",
         "deepep",
         "--deepep-mode",
@@ -63,6 +61,15 @@ class TestEplbMinRebalancingUtilizationThresholdBase(CustomTestCase):
     log_info = "Skipped ep rebalancing: current GPU utilization"
     test_args = ["--eplb-min-rebalancing-utilization-threshold", 0.05]
 
+    common_env = {
+        "SGLANG_ENABLE_JIT_DEEPGEMM": "0",
+        "SGLANG_EXPERT_LOCATION_UPDATER_CANARY": "1",
+        "HCCL_BUFFSIZE": "1024",
+        "DEEPEP_HYBRID_DEPLOYMENT": "1",
+        "PYTORCH_NPU_ALLOC_CONF": "expandable_segments:True",
+        "TRANSFORMERS_VERBOSITY": "error",
+    }
+
     @classmethod
     def setUpClass(cls):
         if hasattr(cls, "out_file_path"):
@@ -76,17 +83,7 @@ class TestEplbMinRebalancingUtilizationThresholdBase(CustomTestCase):
             cls.base_url,
             timeout=DEFAULT_TIMEOUT_FOR_SERVER_LAUNCH,
             other_args=cls.common_args + cls.test_args,
-            env={
-                "SGLANG_ENABLE_JIT_DEEPGEMM": "0",
-                "SGLANG_EXPERT_LOCATION_UPDATER_CANARY": "1",
-                "HCCL_BUFFSIZE": "1024",
-                "SGLANG_DEEPEP_BF16_DISPATCH": "1",
-                "DEEPEP_HYBRID_DEPLOYMENT": "1",
-                "PYTORCH_NPU_ALLOC_CONF": "expandable_segments:True",
-                "TRANSFORMERS_VERBOSITY": "error",
-                "DEEP_NORMAL_MODE_USE_INT8_QUANT": "1",
-                **os.environ,
-            },
+            env={**cls.common_env, **os.environ},
             return_stdout_stderr=(cls.out_file, cls.err_file),
         )
 
@@ -139,33 +136,6 @@ class TestEplbMinRebalancingUtilizationThreshold095(
 
     log_info = "rebalance end"
     test_args = ["--eplb-min-rebalancing-utilization-threshold", 0.95]
-
-    @classmethod
-    def setUpClass(cls):
-        if hasattr(cls, "out_file_path"):
-            cls.out_file = open(cls.out_file_path, "w+", encoding="utf-8")
-        if hasattr(cls, "err_file_path"):
-            cls.err_file = open(cls.err_file_path, "w+", encoding="utf-8")
-
-        cls.base_url = DEFAULT_URL_FOR_TEST
-        cls.process = popen_launch_server(
-            cls.model,
-            cls.base_url,
-            timeout=DEFAULT_TIMEOUT_FOR_SERVER_LAUNCH,
-            other_args=cls.common_args + cls.test_args,
-            env={
-                "SGLANG_ENABLE_JIT_DEEPGEMM": "0",
-                "SGLANG_EXPERT_LOCATION_UPDATER_CANARY": "1",
-                "HCCL_BUFFSIZE": "1024",
-                "SGLANG_NPU_DISABLE_ACL_FORMAT_WEIGHT": "1",
-                "DEEPEP_HYBRID_DEPLOYMENT": "1",
-                "PYTORCH_NPU_ALLOC_CONF": "expandable_segments:True",
-                "TRANSFORMERS_VERBOSITY": "error",
-                "DEEP_NORMAL_MODE_USE_INT8_QUANT": "1",
-                **os.environ,
-            },
-            return_stdout_stderr=(cls.out_file, cls.err_file),
-        )
 
 
 if __name__ == "__main__":

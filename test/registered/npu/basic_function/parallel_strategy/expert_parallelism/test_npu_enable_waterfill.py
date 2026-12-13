@@ -5,7 +5,7 @@ from types import SimpleNamespace
 
 from sglang.srt.utils import kill_process_tree
 from sglang.test.ascend.test_ascend_utils import (
-    QWEN3_5_35B_W8A8_MODEL_PATH,
+    QWEN3_5_35B_A3B_WEIGHTS_PATH,
 )
 from sglang.test.ci.ci_register import register_npu_ci
 from sglang.test.run_eval import run_eval
@@ -24,7 +24,7 @@ os.environ["SGLANG_MAMBA_SSM_DTYPE"] = "bfloat16"
 
 class TestEnableDeepepWaterFill(CustomTestCase):
     """Testcase: Verify set --enable-waterfill the inference accuracy of the model on the
-    GSM8K dataset is no less than 0.72, relevant information is contained in the logs.
+    GSM8K dataset is no less than 0.74, relevant information is contained in the logs.
 
     [Test Category] Parameters
     [Test Target] --enable-waterfill
@@ -32,7 +32,7 @@ class TestEnableDeepepWaterFill(CustomTestCase):
 
     @classmethod
     def setUpClass(cls):
-        cls.model = QWEN3_5_35B_W8A8_MODEL_PATH
+        cls.model = QWEN3_5_35B_A3B_WEIGHTS_PATH
         cls.base_url = DEFAULT_URL_FOR_TEST
         cls.out_log_file = tempfile.NamedTemporaryFile(
             mode="w+", delete=True, suffix="out.log"
@@ -65,7 +65,6 @@ class TestEnableDeepepWaterFill(CustomTestCase):
             return_stdout_stderr=(cls.out_log_file, cls.err_log_file),
             env={
                 "HCCL_BUFFSIZE": "2048",
-                "DEEP_NORMAL_MODE_USE_INT8_QUANT": "1",  # Quantize activations to INT8 before dispatch
                 "SGLANG_NPU_FORWARD_NATIVE_GEMMA_RMS_NORM": "1",
             },
         )
@@ -89,7 +88,7 @@ class TestEnableDeepepWaterFill(CustomTestCase):
         metrics = run_eval(args)
         print(f"Eval accuracy of GSM8K: {metrics=}")
 
-        self.assertGreater(metrics["score"], 0.72)
+        self.assertGreater(metrics["score"], 0.74)
         self.err_log_file.seek(0)
         content = self.err_log_file.read()
         error_message = "Waterfill is enabled"
