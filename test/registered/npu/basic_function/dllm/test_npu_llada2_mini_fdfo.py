@@ -2,12 +2,19 @@ import unittest
 
 from sglang.test.ascend.test_ascend_utils import (
     LLaDA2_0_MINI_WEIGHTS_PATH,
+    is_npu_a5,
     run_bench_serving,
 )
 from sglang.test.ci.ci_register import register_npu_ci
 from sglang.test.test_utils import CustomTestCase
 
 register_npu_ci(est_time=400, suite="nightly-2-npu-a3", nightly=True)
+
+# A5 has no HF hub access; use the local copy placed by run_npu_testcase.sh.
+# A3 uses the benchmark default, which downloads ShareGPT from the HF hub.
+SHAREGPT_DATASET_PATH = (
+    "/tmp/ShareGPT_V3_unfiltered_cleaned_split.json" if is_npu_a5() else ""
+)
 
 
 class TestLLaDA2MiniFDFO(CustomTestCase):
@@ -62,6 +69,7 @@ class TestLLaDA2MiniFDFO(CustomTestCase):
                 random_output_len=3072,
                 request_rate=float("inf"),
                 max_concurrency=8,
+                dataset_path=SHAREGPT_DATASET_PATH,
                 other_server_args=other_args,
             )
             TTFT = res["mean_ttft_ms"]
