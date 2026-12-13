@@ -37,6 +37,8 @@ class TestEplbMinRebalancingUtilizationThresholdBase(CustomTestCase):
         "--trust-remote-code",
         "--chunked-prefill-size",
         "1024",
+        "--mem-fraction-static",
+        "0.8",
         "--tp-size",
         "8",
         "--moe-a2a-backend",
@@ -64,6 +66,7 @@ class TestEplbMinRebalancingUtilizationThresholdBase(CustomTestCase):
     common_env = {
         "SGLANG_ENABLE_JIT_DEEPGEMM": "0",
         "SGLANG_EXPERT_LOCATION_UPDATER_CANARY": "1",
+        "SGLANG_NPU_DISABLE_ACL_FORMAT_WEIGHT": "1",
         "HCCL_BUFFSIZE": "1024",
         "DEEPEP_HYBRID_DEPLOYMENT": "1",
         "PYTORCH_NPU_ALLOC_CONF": "expandable_segments:True",
