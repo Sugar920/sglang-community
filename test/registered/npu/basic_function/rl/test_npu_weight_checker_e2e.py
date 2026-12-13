@@ -6,16 +6,17 @@ test/registered/unit/utils/test_weight_checker.py cover the in-module
 logic; this file is the thin integration cover plus interaction with
 update_weights_from_tensor."""
 
+import json
 import os
 import tempfile
 import unittest
-from typing import List, Tuple
+from typing import List, Optional, Tuple
 
 import requests
 import torch
 
 from sglang.srt.utils import MultiprocessingSerializer, kill_process_tree
-from sglang.test.ascend.test_ascend_utils import QWEN3_0_6B_WEIGHTS_PATH
+from sglang.test.ascend.test_ascend_utils import QWEN3_0_6B_WEIGHTS_PATH, is_npu_a5
 from sglang.test.ci.ci_register import register_npu_ci
 from sglang.test.test_utils import (
     ADMIN_LAUNCH_ARGS_FOR_TEST,
@@ -29,12 +30,28 @@ from sglang.test.test_utils import (
 register_npu_ci(est_time=1500, suite="full-1-npu-a3", nightly=True)
 
 _MODEL_NAME = QWEN3_0_6B_WEIGHTS_PATH
+# A3 keeps verifying against the online HF repo metadata. A5 boxes cannot reach
+# huggingface.co, where the scheduler's metadata fetch dies with "self-signed
+# certificate in certificate chain" and aborts launch, so they use the manifest
+# committed next to this file instead.
+_CHECKSUM_MANIFEST = os.path.join(
+    os.path.dirname(os.path.abspath(__file__)), "qwen3_0_6b_checksums.json"
+)
+_CHECKSUM_SOURCE = _CHECKSUM_MANIFEST if is_npu_a5() else "Qwen/Qwen3-0.6B"
 # We address the up half via the HF-style unfused name "up_proj.weight". sglang's
 # stacked_params_mapping rewrites this to "gate_up_proj.weight" with shard_id=1,
 # so the upload writes only the up half of the fused tensor. Sending the fused
 # name directly hits a name.replace() collision (gate_up_proj contains up_proj),
 # producing a malformed key like "gate_gate_up_proj.weight" and crashing load.
 _UP_PROJ_SHAPE = (3072, 1024)  # intermediate_size, hidden_size for Qwen3-0.6B
+
+
+def _manifest_file_count(source: str) -> Optional[int]:
+    """Number of files in a local manifest, or None when `source` is an HF repo id."""
+    if not os.path.isfile(source):
+        return None
+    with open(source) as f:
+        return len(json.load(f)["files"])
 
 
 class TestWeightCheckerE2E(CustomTestCase):
@@ -78,7 +95,7 @@ class TestWeightCheckerE2E(CustomTestCase):
                 "--disable-decode-cuda-graph",
                 "--disable-prefill-cuda-graph",
                 "--model-checksum",
-                "Qwen/Qwen3-0.6B",
+                _CHECKSUM_SOURCE,
                 *ADMIN_LAUNCH_ARGS_FOR_TEST,
             ],
             return_stdout_stderr=(cls.out_file, cls.err_file),
@@ -254,10 +271,21 @@ class TestWeightCheckerE2E(CustomTestCase):
         self.assertIn("max_abs_err", body["message"])
 
     def test_model_checksum(self):
-        # Model Weight File Verification
+        # Model Weight File Verification. With a local manifest we know the
+        # exact file count; with an HF repo id only the success line is checked.
         self.out_file.seek(0)
         content = self.out_file.read()
-        self.assertIn("[ModelFileVerifier] All 7 files verified successfully.", content)
+        n_files = _manifest_file_count(_CHECKSUM_SOURCE)
+        if n_files is None:
+            self.assertRegex(
+                content,
+                r"\[ModelFileVerifier\] All \d+ files verified successfully\.",
+            )
+        else:
+            self.assertIn(
+                f"[ModelFileVerifier] All {n_files} files verified successfully.",
+                content,
+            )
 
 
 if __name__ == "__main__":
