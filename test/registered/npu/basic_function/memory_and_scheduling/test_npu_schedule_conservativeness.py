@@ -41,6 +41,15 @@ class TestScheduleConservativeness(CustomTestCase):
             2,
             "--mem-fraction-static",
             "0.35",
+            # Pin the KV pool instead of deriving it from HBM: the same
+            # --mem-fraction-static gives ~2x more tokens on A5 (128GB/die)
+            # than on A3 (64GB/die), so this workload never fills the pool on
+            # A5 and the retraction log would never be emitted.
+            "--max-total-tokens",
+            "16384",
+            # Keep prefix-cache eviction from silently refilling the pool, so
+            # "pool is full" really means the running requests need more pages.
+            "--disable-radix-cache",
         ]
         cls.out_log_file = open("./cache_out_log.txt", "w+", encoding="utf-8")
         cls.err_log_file = open("./cache_err_log.txt", "w+", encoding="utf-8")
@@ -87,8 +96,12 @@ class TestScheduleConservativeness(CustomTestCase):
         )
         metrics = run_eval(args)
         self.assertGreaterEqual(metrics["score"], 0.86 * (1 - 0.02))
-        self.err_log_file.seek(0)
-        content = self.err_log_file.read()
+        self.err_log_file.flush()
+        # Read through a fresh handle: the launch helper's dump thread keeps
+        # writing to err_log_file, and seek(0)+read() on that shared handle can
+        # clobber the file head while it is still being appended to.
+        with open("./cache_err_log.txt", "r", encoding="utf-8") as f:
+            content = f.read()
         # error_message information is recorded in the log
         self.assertIn(self.message, content)
         self.assertIn(self.message1, content)
